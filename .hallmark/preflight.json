@@ -1,0 +1,9 @@
+{
+  "date": "2026-08-12",
+  "framework": "React 19 with Vite",
+  "palette": "warm red inherited from the approved prototype direction",
+  "fontStack": "Microsoft YaHei UI, Microsoft YaHei, PingFang SC",
+  "motion": "motion-cut with small CSS state transitions",
+  "spacing": "4px base scale",
+  "preserved": ["warm red theme", "clear Chinese system font stack", "low learning cost"]
+}

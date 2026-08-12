@@ -1,0 +1,23 @@
+{
+  "name": "ai-marriage-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,api -c magenta,cyan \"npm:dev:web\" \"npm:dev:api\"",
+    "dev:web": "npm run dev --workspace @ai-marriage/web",
+    "dev:api": "npm run dev --workspace @ai-marriage/api",
+    "build": "npm run build --workspace @ai-marriage/shared && npm run build --workspace @ai-marriage/web && npm run build --workspace @ai-marriage/api",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
