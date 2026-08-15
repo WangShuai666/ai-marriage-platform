@@ -5,6 +5,7 @@
 ## 快速下载
 
 - 最新源码 ZIP：<https://github.com/WangShuai666/ai-marriage-platform/archive/refs/heads/main.zip>
+- 当前版本 v0.1.0 ZIP：<https://github.com/WangShuai666/ai-marriage-platform/archive/refs/tags/v0.1.0.zip>
 - Git 克隆：`git clone https://github.com/WangShuai666/ai-marriage-platform.git`
 
 ## 目录结构
