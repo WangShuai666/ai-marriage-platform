@@ -23,9 +23,9 @@ export const moments = [
 ];
 
 export const activities = [
-  { date: "08.16", city: "上海", title: "初秋江边散步会", detail: "徐汇滨江 · 20 人以内", status: "可以报名" },
-  { date: "08.23", city: "杭州", title: "周末咖啡与读书", detail: "西湖区 · 16 人以内", status: "剩余 6 位" },
-  { date: "08.30", city: "南京", title: "轻松茶话会", detail: "鼓楼区 · 24 人以内", status: "即将开放" },
+  { date: "08.16", city: "上海", title: "初秋江边散步会", detail: "徐汇滨江 · 20 人以内", status: "演示活动" },
+  { date: "08.23", city: "杭州", title: "周末咖啡与读书", detail: "西湖区 · 16 人以内", status: "演示活动" },
+  { date: "08.30", city: "南京", title: "轻松茶话会", detail: "鼓楼区 · 24 人以内", status: "演示活动" },
 ];
 
 export const classroomArticles = [

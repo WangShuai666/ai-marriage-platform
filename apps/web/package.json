@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 4173",
+    "predev": "npm run build --workspace @ai-marriage/shared",
+    "dev": "vite --host 127.0.0.1 --port 4183",
+    "prebuild": "npm run build --workspace @ai-marriage/shared",
     "build": "tsc -b && vite build",
+    "pretest": "npm run build --workspace @ai-marriage/shared",
     "test": "vitest run --environment jsdom"
   },
   "dependencies": {

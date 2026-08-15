@@ -10,26 +10,74 @@ import {
   UserRoundPen,
   Users,
 } from "lucide-react";
+import type { ContentItem } from "@ai-marriage/shared";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { getContent } from "../api/client";
 import { MemberCard } from "../components/MemberCard";
 import { QuickSearch } from "../components/QuickSearch";
 import { SectionHeading } from "../components/SectionHeading";
-import { members } from "../data/members";
-import { activities, classroomArticles, moments } from "../data/portalContent";
+import { useMembers } from "../api/useMembers";
+import { MemberInterestProvider } from "../features/interests/MemberInterestContext";
 
 const services = [
   { icon: Search, title: "找对象", text: "按城市、年龄和交往目标，寻找愿意认真认识的人。", to: "/find", tone: "red" },
   { icon: Sparkles, title: "智能牵线", text: "选择心仪对象后，先和 TA 的 AI 分身安心聊聊。", to: "/matchmaking", tone: "blue" },
   { icon: MessageCircleMore, title: "我的消息", text: "查看聊天申请、系统通知和已经开启的真人聊天。", to: "/messages", tone: "green" },
   { icon: Users, title: "生活动态", text: "从日常照片和分享中，更自然地了解一个人。", to: "/moments", tone: "yellow" },
-  { icon: CalendarDays, title: "线下活动", text: "参加人数适中、地点公开的同城交友活动。", to: "/activities", tone: "orange" },
+  { icon: CalendarDays, title: "线下活动", text: "查看人数适中、地点公开的同城活动形式。", to: "/activities", tone: "orange" },
   { icon: UserRoundPen, title: "完善资料", text: "建立完整婚恋档案，让合适的人更容易认识你。", to: "/onboarding", tone: "rose" },
 ];
 
+type ContentFilters = NonNullable<Parameters<typeof getContent>[0]>;
+type ContentState = { items: ContentItem[]; loading: boolean; error: boolean };
+
+function useHomeContent(filters: ContentFilters): ContentState {
+  const [state, setState] = useState<ContentState>({ items: [], loading: true, error: false });
+
+  useEffect(() => {
+    let active = true;
+    setState({ items: [], loading: true, error: false });
+    void getContent(filters).then((result) => {
+      if (active) setState({ items: result.items, loading: false, error: false });
+    }).catch(() => {
+      if (active) setState({ items: [], loading: false, error: true });
+    });
+    return () => { active = false; };
+  }, [filters.pageSize, filters.tag, filters.type, filters.upcomingOnly]);
+
+  return state;
+}
+
+function ContentStatus({ state, label, emptyLabel }: { state: ContentState; label: string; emptyLabel: string }) {
+  if (state.loading) return <div className="content-state" role="status">正在加载{label}</div>;
+  if (state.error) return <div className="content-state content-state--error" role="alert"><strong>{label}暂时无法加载</strong><p>请稍后再试。</p></div>;
+  if (!state.items.length) return <div className="content-state"><strong>{emptyLabel}</strong></div>;
+  return null;
+}
+
+function formatShortDate(value: number) {
+  return new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" }).format(value);
+}
+
+function formatPublishedAt(value: number | null) {
+  if (!value) return "刚刚发布";
+  return new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" }).format(value);
+}
+
 export function HomePage() {
+  const { members: liveMembers, status: memberStatus, error: memberError, retry } = useMembers();
+  const momentState = useHomeContent({ type: "article", tag: "动态", pageSize: 3 });
+  const activityState = useHomeContent({ type: "event", upcomingOnly: true, pageSize: 3 });
+  const storyState = useHomeContent({ type: "article", tag: "幸福案例", pageSize: 1 });
+  const classroomState = useHomeContent({ type: "article", tag: "婚恋课堂", pageSize: 4 });
+  const displayedMembers = liveMembers.slice(0, 8);
+  const recommendedMembers = displayedMembers.slice(0, 3);
+  const activities = activityState.items.filter((item) => item.event);
+  const story = storyState.items[0];
   return (
-    <>
-      <section className="home-hero">
+    <MemberInterestProvider><>
+      <section className="home-hero" data-page-hero>
         <img
           className="home-hero__image"
           src="/images/hero-v2.jpg"
@@ -37,7 +85,7 @@ export function HomePage() {
           fetchPriority="high"
         />
         <div className="home-hero__shade" />
-        <div className="shell home-hero__content">
+        <div className="shell home-hero__content" data-reveal>
           <p className="home-hero__kicker">面向认真交往人群的婚恋联系平台</p>
           <h1>认真认识，安心交往</h1>
           <p>不必急着开场。先看看真实资料，选择你愿意了解的人，再决定下一步。</p>
@@ -63,40 +111,34 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="section shell">
+      <section className="section shell home-members">
         <SectionHeading
-          eyebrow="同城推荐"
           title="看看身边愿意认真认识的人"
-          description="以下均为首版演示资料。正式上线后，只展示审核通过并允许公开的信息。"
+          description="只展示审核通过并由本人允许公开的资料。"
           actionLabel="进入匹配大厅"
           actionTo="/find"
         />
-        <div className="member-grid">
-          {members.slice(0, 8).map((member) => <MemberCard key={member.id} member={member} />)}
-        </div>
+        {memberStatus === "loading" ? <div className="empty-state" role="status"><Search /><h2>正在加载会员资料</h2><p>请稍候，正在读取已审核的信息。</p></div> : null}
+        {memberStatus === "error" ? <div className="empty-state" role="alert"><Search /><h2>会员资料暂时无法加载</h2><p>{memberError}</p><button className="button button--primary" type="button" onClick={retry}>重新加载</button></div> : null}
+        {memberStatus === "success" && !displayedMembers.length ? <div className="empty-state"><Search /><h2>暂时没有公开会员</h2><p>新的审核资料通过后会显示在这里。</p></div> : null}
+        {displayedMembers.length ? <div className="member-grid member-grid--home" data-reveal-group>{displayedMembers.map((member) => <MemberCard key={member.id} member={member} />)}</div> : null}
       </section>
 
       <section className="section section--tinted">
         <div className="shell">
           <SectionHeading
-            eyebrow="今日推荐"
             title="有共同点，更容易把话聊下去"
             description="推荐只说明对你有帮助的共同点，不公开内部判断过程。"
           />
-          <div className="recommendation-rail">
-            <MemberCard member={members[0]} recommendation="你们都重视稳定沟通，也喜欢安静、有规律的生活。" />
-            <MemberCard member={members[2]} recommendation="你们都希望认真交往，对个人空间和相互回应的看法接近。" />
-            <MemberCard member={members[4]} recommendation="你们对家庭责任的看法相近，也愿意在相处中多商量。" />
-          </div>
+          {recommendedMembers.length ? <div className="recommendation-rail" data-reveal-group>{recommendedMembers.map((member) => <MemberCard key={member.id} member={member} recommendation="查看资料后，可进入智能牵线了解你们值得继续聊的话题。" />)}</div> : <div className="empty-state"><Sparkles /><h2>完成资料后查看智能推荐</h2><p>推荐只显示对认识彼此有帮助的内容。</p></div>}
         </div>
       </section>
 
       <section className="section shell">
-        <SectionHeading eyebrow="主要服务" title="你要做的事情，都在这里" description="每个入口只解决一件事，操作简单，随时可以返回。" />
-        <div className="service-index">
-          {services.map(({ icon: Icon, title, text, to, tone }, index) => (
-            <Link className={`service-row service-row--${tone}`} to={to} key={title}>
-              <span className="service-row__number">{String(index + 1).padStart(2, "0")}</span>
+        <SectionHeading title="常用功能" description="找人、了解对方、查看消息，都可以从这里直接进入。" />
+        <div className="service-index" data-reveal-group>
+          {services.map(({ icon: Icon, title, text, to, tone }) => (
+            <Link className={`service-row service-row--${tone}`} to={to} key={title} data-reveal>
               <span className="service-row__icon"><Icon /></span>
               <span className="service-row__content"><strong>{title}</strong><small>{text}</small></span>
               <ArrowRight className="service-row__arrow" />
@@ -107,39 +149,44 @@ export function HomePage() {
 
       <section className="section section--moments">
         <div className="shell">
-          <SectionHeading eyebrow="生活动态" title="从真实日常，慢慢认识一个人" actionLabel="查看全部动态" actionTo="/moments" />
-          <div className="moment-cluster">
-            {moments.map((moment, index) => (
+          <SectionHeading title="从真实日常，慢慢认识一个人" actionLabel="查看全部动态" actionTo="/moments" />
+          <ContentStatus state={momentState} label="生活动态" emptyLabel="暂时没有生活动态" />
+          {!momentState.loading && !momentState.error && momentState.items.length ? <div className="moment-cluster">
+            {momentState.items.map((moment, index) => (
               <article className={`moment-card moment-card--${index + 1}`} key={moment.id}>
-                <img src={moment.image} alt={`${moment.author}分享的生活照片`} loading="lazy" />
-                <div><strong>{moment.author}</strong><p>{moment.text}</p><span>{moment.time}</span></div>
+                {moment.coverImageUrl ? <img src={moment.coverImageUrl} alt={`${moment.title}的生活照片`} loading="lazy" /> : null}
+                <div><strong>{moment.title}</strong><p>{moment.summary || moment.body}</p><span>{formatPublishedAt(moment.publishedAt)}</span></div>
               </article>
             ))}
-          </div>
+          </div> : null}
         </div>
       </section>
 
       <section className="section shell home-columns">
         <div>
-          <SectionHeading eyebrow="近期活动" title="先在线上了解，也可以在线下见面" actionLabel="查看全部活动" actionTo="/activities" />
-          <div className="activity-list">
+          <SectionHeading title="先在线上了解，再看看线下活动形式" description="日期、地点和剩余名额以活动页面公开信息为准。" actionLabel="查看全部活动" actionTo="/activities" />
+          <ContentStatus state={{ ...activityState, items: activities }} label="线下活动" emptyLabel="暂时没有可报名的活动" />
+          {!activityState.loading && !activityState.error && activities.length ? <div className="activity-list">
             {activities.map((activity) => (
-              <Link to="/activities" className="activity-row" key={activity.title}>
-                <time>{activity.date}</time>
-                <span><small>{activity.city}</small><strong>{activity.title}</strong><em>{activity.detail}</em></span>
-                <b>{activity.status}</b>
+              <Link to="/activities" className="activity-row" key={activity.id}>
+                <time dateTime={new Date(activity.event!.startsAt).toISOString()}>{formatShortDate(activity.event!.startsAt)}</time>
+                <span><small>{activity.event!.location}</small><strong>{activity.title}</strong><em>{activity.summary}</em></span>
+                <b>{activity.event!.remainingCapacity > 0 ? `剩余 ${activity.event!.remainingCapacity} 个名额` : "名额已满"}</b>
               </Link>
             ))}
-          </div>
+          </div> : null}
         </div>
-        <aside className="story-feature">
-          <img src="/images/story-home.jpg" alt="一群朋友在户外轻松交流" loading="lazy" />
-          <div>
-            <span>幸福案例 · 演示内容</span>
-            <h2>“我们没有急着证明合适，只是认真地多了解了一点。”</h2>
-            <p>两位用户从共同的生活习惯聊起，在双方同意后开始真人联系。</p>
-            <Link className="inline-link inline-link--light" to="/stories">阅读案例<ArrowRight size={18} /></Link>
-          </div>
+        <aside>
+          <ContentStatus state={storyState} label="幸福案例" emptyLabel="暂时没有幸福案例" />
+          {!storyState.loading && !storyState.error && story ? <div className="story-feature">
+            {story.coverImageUrl ? <img src={story.coverImageUrl} alt={`${story.title}案例配图`} loading="lazy" /> : null}
+            <div>
+              <span>幸福案例</span>
+              <h2>{story.title}</h2>
+              <p>{story.summary}</p>
+              <Link className="inline-link inline-link--light" to="/stories">阅读案例：{story.title}<ArrowRight size={18} /></Link>
+            </div>
+          </div> : null}
         </aside>
       </section>
 
@@ -160,18 +207,19 @@ export function HomePage() {
       </section>
 
       <section className="section shell">
-        <SectionHeading eyebrow="婚恋课堂" title="认真交往，也需要一些实用准备" actionLabel="查看更多文章" actionTo="/classroom" />
-        <div className="article-list">
-          {classroomArticles.map((article) => (
-            <Link to="/classroom" key={article.title}>
-              <span>{article.category}</span>
+        <SectionHeading title="认真交往，也需要一些实用准备" actionLabel="查看更多文章" actionTo="/classroom" />
+        <ContentStatus state={classroomState} label="婚恋课堂" emptyLabel="暂时没有课堂文章" />
+        {!classroomState.loading && !classroomState.error && classroomState.items.length ? <div className="article-list">
+          {classroomState.items.map((article) => (
+            <Link to="/classroom" key={article.id}>
+              <span>{article.tags.find((tag) => tag !== "婚恋课堂") ?? "实用文章"}</span>
               <strong>{article.title}</strong>
-              <small>{article.readTime}</small>
+              <small>{Math.max(2, Math.ceil(article.body.length / 300))} 分钟</small>
               <Newspaper />
             </Link>
           ))}
-        </div>
+        </div> : null}
       </section>
-    </>
+    </></MemberInterestProvider>
   );
 }

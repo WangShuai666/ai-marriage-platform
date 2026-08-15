@@ -1,22 +1,65 @@
 import type { Member } from "@ai-marriage/shared";
 import { Heart, MapPin, ShieldCheck } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
+import { useMemberInterest } from "../features/interests/MemberInterestContext";
 
 interface MemberCardProps {
   member: Member;
   recommendation?: string;
+  demo?: boolean;
 }
 
-export function MemberCard({ member, recommendation }: MemberCardProps) {
+const onboardingErrorCodes = new Set([
+  "AUTH_REQUIRED",
+  "PROFILE_REQUIRED",
+  "ANSWERS_REQUIRED",
+  "AVATAR_PROFILE_REQUIRED",
+  "ACCOUNT_REVIEW_REQUIRED",
+]);
+
+export function MemberCard({ member, recommendation, demo = false }: MemberCardProps) {
+  const isDemo = demo || member.demo === true;
   const location = useLocation();
-  const next = encodeURIComponent(`/member/${member.id}`);
-  const source = encodeURIComponent(`${location.pathname}${location.search}`);
+  const navigate = useNavigate();
+  const mounted = useRef(true);
+  const { busy, liked, toggleInterest } = useMemberInterest(member.id);
+  const [favoriteError, setFavoriteError] = useState("");
+  const memberPath = `/member/${encodeURIComponent(member.id)}`;
+  const favoriteLabel = `${liked ? "取消对" : "对"}${member.nickname}感兴趣`;
+
+  useEffect(() => () => { mounted.current = false; }, []);
+
+  async function handleFavorite() {
+    if (busy) return;
+    setFavoriteError("");
+
+    try {
+      await toggleInterest(member.id);
+    } catch (error) {
+      if (!mounted.current) return;
+      if (error instanceof ApiError && onboardingErrorCodes.has(error.code)) {
+        const params = new URLSearchParams({
+          next: memberPath,
+          source: `${location.pathname}${location.search}`,
+          intent: "favorite",
+          member: member.id,
+        });
+        if (error.code === "ACCOUNT_REVIEW_REQUIRED") params.set("step", "photos");
+        navigate(`/onboarding?${params}`);
+        return;
+      }
+
+      setFavoriteError(error instanceof Error ? error.message : "暂时无法记录心仪，请稍后重试。");
+    }
+  }
 
   return (
-    <article className="member-card" aria-label={`演示会员 ${member.nickname}`}>
-      <Link className="member-card__media" to={`/member/${member.id}`} aria-label={`查看 ${member.nickname} 的资料`}>
-        <img src={member.photoUrl} alt={`${member.nickname}的演示头像`} loading="lazy" />
-        <span className="demo-badge">演示资料</span>
+    <article className="member-card" aria-label={`${isDemo ? "演示会员" : "会员"} ${member.nickname}`} data-reveal>
+      <Link className="member-card__media" to={memberPath} aria-label={`查看 ${member.nickname} 的资料`}>
+        <img src={member.photoUrl} alt={`${member.nickname}的头像`} loading="lazy" />
+        {isDemo ? <span className="demo-badge">演示资料</span> : null}
         <span className="active-badge">{member.activeLabel}</span>
       </Link>
       <div className="member-card__body">
@@ -25,22 +68,27 @@ export function MemberCard({ member, recommendation }: MemberCardProps) {
           {member.verified ? <ShieldCheck size={19} aria-label="资料已审核" /> : null}
         </div>
         <p className="member-card__location"><MapPin size={16} />{member.city} · {member.job}</p>
-        <p>{member.maritalStatus} · {member.goal}</p>
+        <p className="member-card__goal">{member.maritalStatus} · {member.goal}</p>
         <div className="tag-list">
           {member.tags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}
         </div>
         {recommendation ? <p className="member-card__reason">{recommendation}</p> : null}
         <div className="member-card__actions">
-          <Link className="button button--soft button--block" to={`/member/${member.id}`}>查看资料</Link>
-          <Link
-            className="icon-button"
-            to={`/onboarding?next=${next}&source=${source}&intent=favorite`}
-            aria-label={`对 ${member.nickname} 感兴趣`}
-            title="感兴趣"
+          <Link className="button button--soft button--block" to={memberPath}>查看资料</Link>
+          <button
+            className={`icon-button member-card__favorite${liked ? " is-saved" : ""}`}
+            type="button"
+            aria-label={favoriteLabel}
+            aria-pressed={liked}
+            aria-busy={busy}
+            title={liked ? "取消感兴趣" : "感兴趣"}
+            disabled={busy}
+            onClick={() => void handleFavorite()}
           >
-            <Heart />
-          </Link>
+            <Heart fill={liked ? "currentColor" : "none"} />
+          </button>
         </div>
+        {favoriteError ? <p className="member-card__action-error" role="alert">{favoriteError}</p> : null}
       </div>
     </article>
   );

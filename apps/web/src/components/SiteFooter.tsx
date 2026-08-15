@@ -14,12 +14,12 @@ export function SiteFooter() {
           <Link to="/safety">安全中心</Link>
           <Link to="/classroom">婚恋课堂</Link>
           <Link to="/safety">投诉举报</Link>
-          <Link to="/safety">用户协议</Link>
-          <Link to="/safety">隐私政策</Link>
+          <Link to="/terms">用户协议</Link>
+          <Link to="/privacy">隐私政策</Link>
         </div>
       </div>
       <div className="shell site-footer__bottom">
-        <span>本网站当前为产品开发演示，人物资料与内容均为演示数据。</span>
+        <span>预置资料会标注为演示资料，注册用户数据来自本人建档。</span>
         <span>请勿向陌生人转账，线下见面请选择公共场所。</span>
       </div>
     </footer>

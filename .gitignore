@@ -1,10 +1,14 @@
 node_modules/
 .npm-cache/
+.codex-runtime/
+.hallmark/
 dist/
 .env
 .env.*
 !.env.example
+pnpm-lock.yaml
 coverage/
 playwright-report/
 test-results/
 *.log
+persistence-smoke-result.json
