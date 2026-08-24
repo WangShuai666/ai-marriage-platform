@@ -44,7 +44,19 @@ import type {
   SavedMatchFilter,
 } from "@ai-marriage/shared";
 
-const API_BASE = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:4184").replace(/\/$/, "");
+export function resolveApiBase(): string {
+  const configured = import.meta.env.VITE_API_URL;
+  if (configured) return configured.replace(/\/$/, "");
+  // 本机/测试环境保持直连；局域网和公网自动走同源代理
+  if (typeof window !== "undefined") {
+    const hostname = window.location.hostname;
+    if (hostname === "127.0.0.1" || hostname === "localhost") {
+      return "http://127.0.0.1:4184";
+    }
+  }
+  return "";
+}
+const API_BASE = resolveApiBase();
 
 const ACCOUNT_CONNECTION_ERROR = "账号服务暂时无法连接，请确认本地 API 已启动后重试。";
 const GENERAL_CONNECTION_ERROR = "服务暂时无法连接，请稍后重试。";
@@ -698,6 +710,38 @@ export function resolveReport(reportId: string, resolution: string) {
 
 export function getAdminAccounts() {
   return apiRequest<{ items: AdminAccount[] }>("/api/admin/accounts");
+}
+export interface AdminStats {
+  users: { total: number; newToday: number; active: number; suspended: number; deleted: number; admins: number };
+  photos: { total: number; pending: number; approved: number; rejected: number };
+  chatRequests: { total: number; pending: number; accepted: number };
+  conversations: number;
+  messages: number;
+}
+
+export function getAdminStats() {
+  return apiRequest<AdminStats>("/api/admin/stats");
+}
+
+export async function exportAdminPhotosCsv() {
+  const response = await fetch(`${API_BASE}/api/admin/photos/export`, { credentials: "include" });
+  if (!response.ok) {
+    let message = "导出失败，请稍后重试。";
+    try {
+      const body = await response.json();
+      if (body?.error?.message) message = body.error.message;
+    } catch { /* ignore */ }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const downloadUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = downloadUrl;
+  anchor.download = `photos-export-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(downloadUrl);
 }
 
 export interface AdminAccountDetail {

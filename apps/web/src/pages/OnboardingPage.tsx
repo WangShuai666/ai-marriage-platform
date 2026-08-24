@@ -2,7 +2,7 @@ import { relationshipQuestionGroups, relationshipQuestions, type Photo } from "@
 import { ArrowLeft, ArrowRight, Check, ImagePlus, Save, ShieldCheck, Star, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ApiError, deletePhoto, getMe, getMyPhotos, savePendingInterest, saveProfile, setPrimaryPhoto, uploadPhoto } from "../api/client";
+import { ApiError, deletePhoto, getMe, getMyPhotos, resolveApiBase, savePendingInterest, saveProfile, setPrimaryPhoto, uploadPhoto } from "../api/client";
 import { useOtpAccount } from "../hooks/useOtpAccount";
 
 const AUTH_KEY = "ai-marriage-auth-user";
@@ -12,7 +12,7 @@ const LEGACY_STEP_KEY = "ai-marriage-onboarding-step";
 const PROFILE_SESSION_KEY = "ai-marriage-auth-profile";
 const DRAFT_VERSION = 2;
 const DRAFT_SAVE_DELAY_MS = 700;
-const API_BASE = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:4184").replace(/\/$/, "");
+const API_BASE = resolveApiBase();
 
 const steps = [
   { id: "account", label: "账号确认", short: "账号" },
@@ -745,6 +745,50 @@ function ProfileStep({ value, onChange }: { value: ProfileDraft; onChange: (key:
   return <><StepIntro title="介绍一下自己" description="这里填写的是基本公开资料。详细地址、手机号和真实姓名不会公开。" time="3 分钟" /><div className="form-grid"><label><span>昵称</span><input value={value.nickname} onChange={(event) => onChange("nickname", event.target.value)} placeholder="其他用户看到的称呼" /></label><label><span>性别</span><select value={value.gender} onChange={(event) => onChange("gender", event.target.value)}><option>女性</option><option>男性</option></select></label><label><span>出生年份</span><select value={value.birthYear} aria-label="出生年份" onChange={(event) => onChange("birthYear", event.target.value)}><option value="">请选择</option>{birthYears.map((year) => <option key={year} value={year}>{year}</option>)}</select></label><label><span>所在城市</span><select value={value.city} aria-label="所在城市" onChange={(event) => handleCityChange(event.target.value)}><option>上海</option><option>杭州</option><option>南京</option><option>苏州</option></select></label><label><span>所在区域</span><select value={value.district} aria-label="所在区域" onChange={(event) => onChange("district", event.target.value)}><option value="">请选择</option>{availableDistricts.map((district) => <option key={district} value={district}>{district}</option>)}</select></label><label><span>婚姻状态</span><select value={value.maritalStatus} onChange={(event) => onChange("maritalStatus", event.target.value)}><option>未婚</option><option>离异</option><option>丧偶</option></select></label><label><span>职业大类</span><input value={value.job} onChange={(event) => onChange("job", event.target.value)} placeholder="例如：教育、制造、医护" /></label><label><span>吸烟情况</span><select value={value.smokingStatus} onChange={(event) => onChange("smokingStatus", event.target.value)}><option>不吸烟</option><option>偶尔吸烟</option><option>吸烟</option></select></label><label><span>子女情况</span><select value={value.childrenStatus} onChange={(event) => onChange("childrenStatus", event.target.value)}><option>无子女</option><option>有子女</option><option>子女已成年</option></select></label><label className="form-grid__wide"><span>简单介绍自己</span><textarea value={value.introduction} onChange={(event) => onChange("introduction", event.target.value)} placeholder="可以写写你的性格、生活习惯和兴趣。" /></label></div></>;
 }
 
+const PHOTO_MAX_DIMENSION = 1280;
+const PHOTO_COMPRESS_QUALITY = 0.82;
+const PHOTO_COMPRESS_THRESHOLD = 400 * 1024;
+
+function base64ByteLength(dataUrl: string): number {
+  const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] ?? "" : "";
+  return Math.floor((base64.length * 3) / 4);
+}
+
+async function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("图片加载失败，请换一张照片。"));
+    image.src = dataUrl;
+  });
+}
+
+async function compressPhotoForUpload(dataUrl: string, mimeType: string): Promise<{ dataUrl: string; mimeType: string; sizeBytes: number }> {
+  const rawBytes = base64ByteLength(dataUrl);
+  // 小图直接上传原图，避免无损 PNG/小图被转成 JPEG 造成画质损失
+  if (rawBytes <= PHOTO_COMPRESS_THRESHOLD && (mimeType === "image/jpeg" || mimeType === "image/png" || mimeType === "image/webp")) {
+    return { dataUrl, mimeType, sizeBytes: rawBytes };
+  }
+  let image: HTMLImageElement;
+  try {
+    image = await loadImageFromDataUrl(dataUrl);
+  } catch {
+    return { dataUrl, mimeType, sizeBytes: rawBytes };
+  }
+  const maxDimension = Math.max(image.naturalWidth, image.naturalHeight);
+  const scale = Math.min(1, PHOTO_MAX_DIMENSION / maxDimension);
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return { dataUrl, mimeType, sizeBytes: rawBytes };
+  context.drawImage(image, 0, 0, width, height);
+  const outDataUrl = canvas.toDataURL("image/jpeg", PHOTO_COMPRESS_QUALITY);
+  return { dataUrl: outDataUrl, mimeType: "image/jpeg", sizeBytes: base64ByteLength(outDataUrl) };
+}
+
 function PhotosStep({ onPhotoCountChange }: { onPhotoCountChange: (count: number) => void }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [uploadBusy, setUploadBusy] = useState(false);
@@ -798,8 +842,10 @@ function PhotosStep({ onPhotoCountChange }: { onPhotoCountChange: (count: number
         };
         reader.readAsDataURL(file);
       });
+      // Compress large images before upload so slow public tunnels stay fast
+      const compressed = await compressPhotoForUpload(dataUrl, file.type);
       // Normalize filename extension to match a supported MIME type
-      const safeFilename = normalizeFilenameForMime(file.name, file.type);
+      const safeFilename = normalizeFilenameForMime(file.name, compressed.mimeType);
       // Determine the actual MIME type to send - normalize to supported types
       const mimeTypeMap: Record<string, string> = {
         "image/jpeg": "image/jpeg", "image/jpg": "image/jpeg",
@@ -807,7 +853,7 @@ function PhotosStep({ onPhotoCountChange }: { onPhotoCountChange: (count: number
         "image/webp": "image/webp",
       };
       const sendMimeType = mimeTypeMap[file.type] || "image/jpeg";
-      const payload = { filename: safeFilename, mimeType: sendMimeType as "image/jpeg" | "image/png" | "image/webp", sizeBytes: file.size, dataUrl };
+      const payload = { filename: safeFilename, mimeType: compressed.mimeType as "image/jpeg" | "image/png" | "image/webp", sizeBytes: compressed.sizeBytes, dataUrl: compressed.dataUrl };
       console.log("[Photo Upload] Step 4: Sending upload request", { filename: safeFilename, mimeType: sendMimeType, sizeBytes: file.size, dataUrlLength: dataUrl.length });
       const result = await uploadPhoto(payload);
       console.log("[Photo Upload] Step 5: Upload success", result);

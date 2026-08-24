@@ -1,6 +1,8 @@
 import type { AccountAppeal, AdminModeration, AvatarReplyFailureTask, ContentItem, UserRole } from "@ai-marriage/shared";
 import {
   Activity,
+  Download,
+  LayoutDashboard,
   BookOpenText,
   Bot,
   Check,
@@ -26,6 +28,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { useOutletContext } from "react-router-dom";
 import {
   approvePhoto,
+  exportAdminPhotosCsv,
   approveProfile,
   createAdminContent,
   deleteAdminContent,
@@ -37,6 +40,7 @@ import {
   getAdminAvatarReplyFailures,
   getAdminContent,
   getAdminModeration,
+  getAdminStats,
   getAdminOperations,
   getAdminReports,
   publishAdminContent,
@@ -56,15 +60,17 @@ import {
   type AdminAuditEntry,
   type AdminReport,
   type AdminOperationsSummary,
+  type AdminStats,
   type CreateAdminContentInput,
 } from "../api/client";
 import "./AdminReviewPage.css";
 
-type Tab = "moderation" | "reports" | "accounts" | "appeals" | "content" | "ai" | "audit" | "operations";
+type Tab = "overview" | "moderation" | "reports" | "accounts" | "appeals" | "content" | "ai" | "audit" | "operations";
 type LoadableTab = Exclude<Tab, "moderation" | "reports">;
 type AdminAccessView = "checking" | "required" | "verified" | "error";
 
 const tabs: Array<{ id: Tab; label: string; icon: typeof ClipboardCheck }> = [
+  { id: "overview", label: "数据总览", icon: LayoutDashboard },
   { id: "moderation", label: "资料与照片", icon: ClipboardCheck },
   { id: "reports", label: "举报处理", icon: Flag },
   { id: "accounts", label: "账号管理", icon: UserCog },
@@ -116,6 +122,7 @@ const maintenanceTaskText: Record<string, string> = {
 };
 
 const serviceUnavailableText: Record<LoadableTab, string> = {
+  overview: "数据总览服务暂未接入",
   accounts: "账号管理服务暂未接入",
   appeals: "申诉审核服务暂未接入",
   content: "内容列表暂时无法读取",
@@ -178,7 +185,7 @@ export function AdminReviewPage() {
   const outletContext = useOutletContext<{ userRole?: UserRole } | undefined>();
   const userRole = outletContext?.userRole ?? "admin";
   const visibleTabs = userRole === "admin" ? tabs : tabs.filter(({ id }) => reviewerTabs.has(id));
-  const [tab, setTab] = useState<Tab>("moderation");
+  const [tab, setTab] = useState<Tab>("overview");
   const [moderation, setModeration] = useState<AdminModeration>({ profiles: [], photos: [] });
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [accounts, setAccounts] = useState<AdminAccount[] | null>(null);
@@ -189,6 +196,8 @@ export function AdminReviewPage() {
   const [avatarFailures, setAvatarFailures] = useState<AvatarReplyFailureTask[] | null>(null);
   const [auditEntries, setAuditEntries] = useState<AdminAuditEntry[] | null>(null);
   const [operations, setOperations] = useState<AdminOperationsSummary | null>(null);
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
   const [loadedTabs, setLoadedTabs] = useState<Set<LoadableTab>>(new Set());
   const [loadingTabs, setLoadingTabs] = useState<Set<LoadableTab>>(new Set());
   const [serviceErrors, setServiceErrors] = useState<Partial<Record<LoadableTab, string>>>({});
@@ -250,7 +259,11 @@ export function AdminReviewPage() {
     setLoadingTabs((current) => new Set(current).add(target));
     setServiceErrors((current) => ({ ...current, [target]: undefined }));
     try {
-      if (target === "accounts") {
+      if (target === "overview") {
+        const result = await getAdminStats();
+        if (!result?.users || !result?.photos || !result?.chatRequests) throw new Error("统计数据格式不正确");
+        setStats(result);
+      } else if (target === "accounts") {
         const result = await getAdminAccounts();
         if (!Array.isArray(result?.items)) throw new Error("接口未返回账号列表");
         setAccounts(result.items);
@@ -287,6 +300,19 @@ export function AdminReviewPage() {
     }
   }, [loadedTabs, loadingTabs, serviceErrors]);
 
+  async function exportPhotos() {
+    setExportBusy(true);
+    setMessage("");
+    setActionError("");
+    try {
+      await exportAdminPhotosCsv();
+      setMessage("照片清单已导出");
+    } catch (error) {
+      setActionError(errorMessage(error, "导出失败，请稍后重试"));
+    } finally {
+      setExportBusy(false);
+    }
+  }
   function selectTab(target: Tab) {
     setTab(target);
     setMessage("");
@@ -600,6 +626,21 @@ export function AdminReviewPage() {
       {tabLoading ? <ServiceState icon={RefreshCw} title="正在读取数据" loading /> : null}
       {tabError && !tabLoading ? <ServiceState icon={ShieldAlert} title={serviceUnavailableText[tab as LoadableTab]} detail={tabError.replace(`${serviceUnavailableText[tab as LoadableTab]}：`, "")} /> : null}
 
+      {tab === "overview" && !tabLoading && !tabError && stats ? <section className="admin-overview">
+        <div className="admin-panel__heading"><div><small>运营数据</small><h2>数据总览</h2><p>全平台账号、照片与聊天申请汇总，可一键导出照片清单。</p></div><button className="button button--soft" type="button" onClick={() => void loadTab("overview", true)}><RefreshCw aria-hidden="true" />刷新</button></div>
+        <div className="admin-stats-grid">
+          <article><span>总注册数</span><strong>{stats.users.total}</strong><small>今日新增 {stats.users.newToday}</small></article>
+          <article><span>活跃账号</span><strong>{stats.users.active}</strong><small>停用 {stats.users.suspended} · 注销 {stats.users.deleted}</small></article>
+          <article><span>上传照片</span><strong>{stats.photos.total}</strong><small>待审 {stats.photos.pending} · 通过 {stats.photos.approved} · 驳回 {stats.photos.rejected}</small></article>
+          <article><span>真人聊天申请</span><strong>{stats.chatRequests.total}</strong><small>待处理 {stats.chatRequests.pending} · 已接受 {stats.chatRequests.accepted}</small></article>
+          <article><span>会话数</span><strong>{stats.conversations}</strong><small>真人聊天会话</small></article>
+          <article><span>消息数</span><strong>{stats.messages}</strong><small>全部消息条数</small></article>
+        </div>
+        <div className="admin-overview__actions">
+          <button className="button button--primary" type="button" disabled={exportBusy} onClick={() => void exportPhotos()}><Download aria-hidden="true" />{exportBusy ? "正在导出..." : "一键导出照片清单 (CSV)"}</button>
+          <span className="admin-overview__hint">导出的 CSV 包含照片 ID、上传者、审核状态和访问地址，可用 Excel 打开。</span>
+        </div>
+      </section> : null}
       {tab === "content" && !tabLoading && !tabError && contents ? <section className="admin-panel admin-content-maintenance">
         <div className="admin-panel__heading"><div><small>完整维护</small><h2>编辑与删除</h2><p>选择一条内容进行修改，或删除不再需要的草稿和历史内容。</p></div></div>
         {editingContentId ? <form className="admin-content-form" onSubmit={(event) => { event.preventDefault(); void saveContentDraft(); }}>

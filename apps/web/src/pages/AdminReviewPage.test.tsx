@@ -57,6 +57,7 @@ describe("管理员审核中心", () => {
       if (url.endsWith("/api/admin/reports") && method === "GET") return response({ items: [{ id: "report-1", reporterUserId: "user-2", targetUserId: "user-1", reason: "其他", description: "请管理员查看", status: "pending", resolution: null, resolvedByUserId: null, createdAt: "2026-08-13T10:00:00Z", updatedAt: "2026-08-13T10:00:00Z" }] });
       if (url.endsWith("/approve") && method === "POST") return response({ profile: { userId: "user-1", profileStatus: "approved" }, member: { id: "member-user-1" } });
       if (url.endsWith("/resolve") && method === "POST") return response({ report: { id: "report-1", status: "resolved" } });
+      if (url.endsWith("/api/admin/stats") && method === "GET") return response({ users: { total: 3, newToday: 1, active: 3, suspended: 0, deleted: 0, admins: 1 }, photos: { total: 1, pending: 1, approved: 0, rejected: 0 }, chatRequests: { total: 1, pending: 1, accepted: 0 }, conversations: 1, messages: 2 });
       return response({}, 200);
     }));
   });
@@ -69,6 +70,7 @@ describe("管理员审核中心", () => {
   it("展示资料、照片和举报队列并可处理", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
     expect(await screen.findByRole("heading", { name: "测试林女士" })).toBeVisible();
     expect(screen.getByAltText("测试林女士待审核照片")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "通过资料" }));
@@ -98,6 +100,7 @@ describe("管理员审核中心", () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/api/admin/moderation"))).toBe(false);
     await user.type(screen.getByLabelText("后台访问码"), "654321");
     await user.click(screen.getByRole("button", { name: "进入管理后台" }));
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
 
     expect(await screen.findByText("验证后可见")).toBeVisible();
     expect(fetchMock.mock.calls.some(([input, init]) => String(input).endsWith("/api/admin/access/auto-login") && init?.method === "POST")).toBe(true);
@@ -128,6 +131,7 @@ describe("管理员审核中心", () => {
   it("照片使用独立退回原因且空原因不会提交", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
     await screen.findByRole("heading", { name: "测试林女士" });
 
     await user.type(screen.getByLabelText("拒绝原因"), "资料介绍需要补充");
@@ -150,6 +154,7 @@ describe("管理员审核中心", () => {
     });
     const user = userEvent.setup();
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
     const reasonInput = await screen.findByLabelText("照片退回原因：portrait.png");
 
     await user.type(reasonInput, "照片较模糊，请上传清晰正面照");
@@ -188,6 +193,7 @@ describe("管理员审核中心", () => {
 
     const user = userEvent.setup();
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
     const inputA = await screen.findByLabelText("照片退回原因：a.png");
     const inputB = screen.getByLabelText("照片退回原因：b.png");
     await user.type(inputA, "照片 A 需要重新上传");
@@ -222,7 +228,9 @@ describe("管理员审核中心", () => {
   });
 
   it("提供账号、申诉、内容、AI 任务、审计和运维入口", async () => {
+    const user = userEvent.setup();
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
     await screen.findByRole("heading", { name: "测试林女士" });
     expect(screen.getByRole("tab", { name: /账号管理/ })).toBeVisible();
     expect(screen.getByRole("tab", { name: /申诉审核/ })).toBeVisible();
@@ -270,7 +278,9 @@ describe("管理员审核中心", () => {
       return response({}, 404);
     });
 
+    const user = userEvent.setup();
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("tab", { name: /资料与照片/ }));
 
     const card = (await screen.findByText("standalone.png")).closest("article");
     expect(card).not.toBeNull();
@@ -586,6 +596,7 @@ describe("管理员审核中心", () => {
     render(<MemoryRouter><AdminReviewPage /></MemoryRouter>);
     const moderationTab = await screen.findByRole("tab", { name: /资料与照片/ });
     const reportsTab = screen.getByRole("tab", { name: /举报处理/ });
+    await user.click(moderationTab);
     expect(moderationTab).toHaveAttribute("aria-controls", "admin-panel-moderation");
     expect(moderationTab).toHaveAttribute("tabindex", "0");
     expect(reportsTab).toHaveAttribute("tabindex", "-1");

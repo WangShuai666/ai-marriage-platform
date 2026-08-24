@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: "127.0.0.1",
+    host: "0.0.0.0",
     port: 4185,
     allowedHosts: [".trycloudflare.com", ".lhr.life"],
     proxy: {
@@ -15,7 +15,8 @@ export default defineConfig({
     },
   },
   preview: {
-    host: "127.0.0.1",
+    host: "0.0.0.0",
     port: 4185,
   },
 });
+

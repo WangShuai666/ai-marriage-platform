@@ -133,7 +133,7 @@ describe("我的账户中心", () => {
     avatar.resolve({ avatarProfile });
     blocks.resolve({ items: [] });
 
-    expect(await screen.findByRole("heading", { name: "林女士的账户中心" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "林女士" })).toBeVisible();
     expect(screen.getByText("138****8000")).toBeVisible();
     expect(screen.getByText("100%")).toBeVisible();
     expect(screen.getByText("资料审核通过")).toBeVisible();
@@ -162,7 +162,7 @@ describe("我的账户中心", () => {
     moderatorView.unmount();
     setSuccessfulResponses("user");
     render(<MemoryRouter><MePage /></MemoryRouter>);
-    await screen.findByRole("heading", { name: "林女士的账户中心" });
+    await screen.findByRole("heading", { name: "林女士" });
     expect(screen.queryByRole("link", { name: /管理员审核/ })).not.toBeInTheDocument();
   });
 
@@ -208,7 +208,7 @@ describe("我的账户中心", () => {
 
     setSuccessfulResponses();
     await user.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByRole("heading", { name: "林女士的账户中心" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "林女士" })).toBeVisible();
     expect(getMe).toHaveBeenCalledTimes(2);
   });
 
@@ -223,7 +223,7 @@ describe("我的账户中心", () => {
 
     render(<MemoryRouter><MePage /></MemoryRouter>);
 
-    expect(await screen.findByRole("heading", { name: "林女士的账户中心" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "林女士" })).toBeVisible();
     expect(screen.getByText("138****8000")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "账户信息读取失败" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert", { name: "照片状态读取失败" })).toHaveTextContent("照片服务暂时不可用");

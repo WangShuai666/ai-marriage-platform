@@ -391,7 +391,9 @@ export function AvatarChatPage() {
 
   const completedTopics = analysis.completedTopics.length;
   const remainingTopics = Math.max(3 - completedTopics, 0);
-  const hasConversationStarted = messages.some((message) => message.side === "user");
+  const userMessageCount = messages.filter((message) => message.side === "user").length;
+  const avatarMessageCount = messages.filter((message) => message.side === "avatar").length;
+  const hasConversationStarted = userMessageCount >= 3 && avatarMessageCount >= 2;
   const viewingHistory = viewedHistorySession !== null;
   const displayedMessages = viewingHistory ? historyMessages : messages;
   const visibleMessages = displayedMessages.length
@@ -438,7 +440,7 @@ export function AvatarChatPage() {
             {sending && !viewingHistory ? <div className="chat-reply-status" role="status" aria-label="AI 回复状态"><Bot /><span>AI 分身正在回复...</span></div> : null}
           </div>
           {!viewingHistory ? <section className={`chat-readiness${hasConversationStarted ? " is-ready" : ""}`} data-readiness-state={hasConversationStarted ? "ready" : "learning"} aria-label="进一步了解建议">
-            <div className="chat-readiness__heading" data-readiness-state={hasConversationStarted ? "ready" : "learning"} role="status" aria-label="进一步了解进度"><span>{hasConversationStarted ? <Check /> : <MessageCircleMore />}</span><div><strong>{hasConversationStarted ? "可以申请与本人进一步聊天" : "先与 AI 分身聊几句"}</strong><span>已完成 {completedTopics}/3 个了解主题</span><p>{hasConversationStarted ? "你已和 AI 分身聊过，可以直接申请真人聊天。" : "向 AI 分身发送至少 1 条消息后，即可申请与本人真人聊天。"}</p></div></div>
+            <div className="chat-readiness__heading" data-readiness-state={hasConversationStarted ? "ready" : "learning"} role="status" aria-label="进一步了解进度"><span>{hasConversationStarted ? <Check /> : <MessageCircleMore />}</span><div><strong>{hasConversationStarted ? "可以申请与本人进一步聊天" : "先与 AI 分身聊几句"}</strong><span>已聊 {userMessageCount} 条（AI 回复 {avatarMessageCount} 条）</span><p>{hasConversationStarted ? "你已和 AI 分身充分聊过，可以申请真人聊天。" : `向 AI 分身发送至少 3 条消息、AI 回复至少 2 条后，即可申请与本人真人聊天。`}</p></div></div>
             {hasConversationStarted ? <div className="chat-advice"><div><span>值得继续了解</span><p>{analysis.commonPoints.join("、") || "你们已经完成了基础了解。"}</p></div><div><span>建议当面确认</span><p>{analysis.discussionTopics.join("、") || "未来生活安排可以在真人聊天中继续交流。"}</p></div></div> : null}
             {chatRequestStatus === "pending" ? <p className="chat-request-sent" role="status"><Check />申请已发送，等待对方回应</p> : null}
             {chatRequestStatus === "accepted" ? <p className="chat-request-sent" role="status"><Check /><span>对方已同意，可以开始真人聊天 <Link className="inline-link" to="/messages">进入真人聊天</Link></span></p> : null}

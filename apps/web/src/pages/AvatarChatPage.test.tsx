@@ -24,6 +24,7 @@ describe("AI 分身聊天", () => {
 
   beforeEach(() => {
     let topicCount = 0;
+    let messageSeq = 0;
     existingRequests = [];
     avatarMessageResponse = null;
     avatarSessions = [{ id: "avatar_session_test", memberId: "lin-wanqing", status: "active", completedTopicCount: 0, canRequestChat: false }];
@@ -58,7 +59,8 @@ describe("AI 分身聊天", () => {
         if (avatarMessageResponse) return avatarMessageResponse;
         const body = JSON.parse(String(init?.body)) as { text: string };
         if (/周末|关系|沟通/.test(body.text)) topicCount = Math.min(topicCount + 1, 3);
-        return new Response(JSON.stringify({ data: { messages: [{ id: `u-${topicCount}`, sender: "user", text: body.text }, { id: `a-${topicCount}`, sender: "avatar", text: "已收到，我可以继续介绍档案中授权公开的信息。" }], session: { completedTopicCount: topicCount, canRequestChat: topicCount >= 3 } } }), { status: 201, headers: { "Content-Type": "application/json" } });
+        messageSeq += 1;
+        return new Response(JSON.stringify({ data: { messages: [{ id: `u-${messageSeq}`, sender: "user", text: body.text }, { id: `a-${messageSeq}`, sender: "avatar", text: "已收到，我可以继续介绍档案中授权公开的信息。" }], session: { completedTopicCount: topicCount, canRequestChat: topicCount >= 3 } } }), { status: 201, headers: { "Content-Type": "application/json" } });
       }
       if (url.endsWith("/api/chat-requests") && method === "POST") {
         return new Response(JSON.stringify({ data: { request: { id: "request_test", status: "pending" } } }), { status: 201, headers: { "Content-Type": "application/json" } });
@@ -279,7 +281,7 @@ describe("AI 分身聊天", () => {
     expect(await screen.findByRole("button", { name: "申请与本人聊天" })).toBeDisabled();
     const readiness = screen.getByRole("status", { name: "进一步了解进度" });
     expect(readiness).toHaveAttribute("data-readiness-state", "learning");
-    expect(readiness).toHaveTextContent("已完成 0/3 个了解主题");
+    expect(readiness).toHaveTextContent("已聊 0 条（AI 回复 0 条）");
 
     for (const question of ["周末怎么安排？", "希望建立怎样的关系？", "沟通中最看重什么？"]) {
       await user.clear(screen.getByLabelText("输入想了解的问题"));
@@ -290,7 +292,7 @@ describe("AI 分身聊天", () => {
     const requestButton = screen.getByRole("button", { name: "申请与本人聊天" });
     expect(requestButton).toBeEnabled();
     expect(readiness).toHaveAttribute("data-readiness-state", "ready");
-    expect(readiness).toHaveTextContent("已完成 3/3 个了解主题");
+    expect(readiness).toHaveTextContent("已聊 3 条（AI 回复 3 条）");
     expect(screen.getByText(/可以申请与本人进一步聊天/)).toBeVisible();
 
     const fetchMock = vi.mocked(fetch);
@@ -362,13 +364,18 @@ describe("AI 分身聊天", () => {
     expect(screen.queryByText("申请已发送，等待对方回应")).not.toBeInTheDocument();
   });
 
-  it("发送一条消息后即可申请真人聊天（无需完成三个主题）", async () => {
+  it("发送至少三条消息后即可申请真人聊天（无需完成三个主题）", async () => {
     const user = userEvent.setup();
     renderChat();
     await screen.findByText("林婉清的 AI 分身");
 
-    await user.type(screen.getByLabelText("输入想了解的问题"), "你好");
-    await user.click(screen.getByRole("button", { name: /发送/ }));
+    expect(screen.getByRole("button", { name: "申请与本人聊天" })).toBeDisabled();
+
+    for (const question of ["你好", "在吗", "聊聊你吧"]) {
+      await user.type(screen.getByLabelText("输入想了解的问题"), question);
+      await user.click(screen.getByRole("button", { name: /发送/ }));
+      await screen.findByText(question);
+    }
 
     expect(await screen.findByRole("button", { name: "申请与本人聊天" })).toBeEnabled();
   });

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, enableAvatarProfile, generateAvatarProfile, getAvatarProfile, getOnboardingDraft, pauseAvatarProfile, revokeAvatarProfile } from "../api/client";
+import { ApiError, enableAvatarProfile, generateAvatarProfile, getAvatarProfile, getOnboardingDraft, pauseAvatarProfile, resolveApiBase, revokeAvatarProfile } from "../api/client";
 
 type KnowledgeGovernanceStatus = "allowed" | "sensitive" | "prohibited";
 type AvatarVersionStatus = "draft" | "active" | "stale" | "archived";
@@ -85,7 +85,7 @@ interface GovernanceDraft {
 }
 
 const emptyKnowledgeForm: KnowledgeForm = { title: "", topic: "", content: "", keywords: "" };
-const API_BASE = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:4184").replace(/\/$/, "");
+const API_BASE = resolveApiBase();
 
 const statusText: Record<AvatarProfile["status"], string> = {
   pending: "等待本人确认",

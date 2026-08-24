@@ -9,3 +9,7 @@ playwright-report/
 test-results/
 *.log
 persistence-smoke-result.json
+
+# 本地运行二进制与临时记录（不上传 GitHub）
+tools/
+README!!!.txt

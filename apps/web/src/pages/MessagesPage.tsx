@@ -21,7 +21,7 @@ import {
   rejectChatRequest,
   restoreConversation,
   sendConversationMessage,
-} from "../api/client";
+resolveApiBase } from "../api/client";
 import { normalizeLobbyMembers } from "../api/useMembers";
 import { DatingAssistant } from "../components/DatingAssistant";
 import "./MessagesPage.css";
@@ -58,7 +58,7 @@ const financialRiskTerms = [
 ];
 
 function apiBase() {
-  return (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:4184").replace(/\/$/, "");
+  return resolveApiBase();
 }
 
 async function postConversationAction(conversationId: string, action: "read" | "typing", body?: { typing: boolean }) {

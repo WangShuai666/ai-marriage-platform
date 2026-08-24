@@ -747,7 +747,7 @@ export function buildServer(options: BuildServerOptions = {}) {
 
   app.addHook("onRequest", async (request, reply) => {
     const origin = request.headers.origin;
-    if (origin && !allowedOrigins.has(origin) && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
+    if (origin && !allowedOrigins.has(origin) && !/^https?:\/\/((127\.0\.0\.1|localhost)(:\d+)?|[\w-]+\.(trycloudflare\.com|lhr\.life))$/.test(origin)) {
       return reply.code(403).send(error("ORIGIN_NOT_ALLOWED", "请求来源不在允许列表中。"));
     }
   });
@@ -755,7 +755,7 @@ export function buildServer(options: BuildServerOptions = {}) {
   app.register(cors, {
     origin(origin, callback) {
       // In development, allow all localhost origins (handles dynamic Vite ports)
-      if (!origin || allowedOrigins.has(origin) || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
+      if (!origin || allowedOrigins.has(origin) || /^https?:\/\/((127\.0\.0\.1|localhost)(:\d+)?|[\w-]+\.(trycloudflare\.com|lhr\.life))$/.test(origin)) {
         callback(null, true);
       } else {
         callback(null, false);
@@ -1989,6 +1989,73 @@ export function buildServer(options: BuildServerOptions = {}) {
     return reply.code(201).send({ data: { run } });
   });
 
+  app.get("/api/admin/stats", async (request, reply) => {
+    const auth = await currentAdministrator(request, reply);
+    if (!auth.user) return auth.response;
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const users = [...store.users.values()];
+    const photos = [...store.photos.values()];
+    const chatRequests = [...store.chatRequests.values()];
+    const conversations = [...store.conversations.values()];
+    const messages = [...store.messages.values()];
+    return {
+      data: {
+        users: {
+          total: users.length,
+          newToday: users.filter((item) => item.createdAt >= todayStart).length,
+          active: users.filter((item) => item.status === "active").length,
+          suspended: users.filter((item) => item.status === "suspended").length,
+          deleted: users.filter((item) => item.status === "deleted").length,
+          admins: users.filter((item) => item.role === "admin").length,
+        },
+        photos: {
+          total: photos.length,
+          pending: photos.filter((item) => item.reviewStatus === "pending").length,
+          approved: photos.filter((item) => item.reviewStatus === "approved").length,
+          rejected: photos.filter((item) => item.reviewStatus === "rejected").length,
+        },
+        chatRequests: {
+          total: chatRequests.length,
+          pending: chatRequests.filter((item) => item.status === "pending").length,
+          accepted: chatRequests.filter((item) => item.status === "accepted").length,
+        },
+        conversations: conversations.length,
+        messages: messages.length,
+      },
+    };
+  });
+
+  app.get("/api/admin/photos/export", async (request, reply) => {
+    const auth = await currentAdministrator(request, reply);
+    if (!auth.user) return auth.response;
+    const photos = [...store.photos.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const rows: string[][] = [
+      ["照片ID", "上传者昵称", "手机号", "文件名", "类型", "大小(字节)", "审核状态", "是否主图", "上传时间", "访问地址"],
+    ];
+    for (const photo of photos) {
+      const owner = store.users.get(photo.userId);
+      const profile = store.profiles.get(photo.userId);
+      rows.push([
+        photo.id,
+        profile?.nickname ?? "",
+        owner ? maskPhone(owner.phone) : "",
+        photo.filename,
+        photo.mimeType,
+        String(photo.sizeBytes),
+        photo.reviewStatus,
+        photo.isPrimary ? "是" : "否",
+        photo.createdAt,
+        `/api/photos/${encodeURIComponent(photo.id)}/content`,
+      ]);
+    }
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    return reply
+      .header("Content-Type", "text/csv; charset=utf-8")
+      .header("Content-Disposition", `attachment; filename="photos-export-${Date.now()}.csv"`)
+      .header("Content-Length", String(Buffer.byteLength(csv)))
+      .send(`\uFEFF${csv}`);
+  });
   app.get("/api/admin/accounts", async (request, reply) => {
     const auth = await currentAdministrator(request, reply);
     if (!auth.user) return auth.response;
@@ -3690,7 +3757,10 @@ export function buildServer(options: BuildServerOptions = {}) {
     if (!member?.ownerUserId) return reply.code(409).send(error("CHAT_NOT_AVAILABLE", "对方暂时还没有开放真人聊天。"));
     if (contactReviewRequired(store, user.id, member)) return reply.code(409).send(error("ACCOUNT_REVIEW_REQUIRED", "资料和照片审核通过后才能联系正式会员。"));
     if (isBlockedBetween(store, user.id, member.ownerUserId)) return reply.code(409).send(error("CHAT_BLOCKED", "双方目前无法继续联系。"));
-    if (session.status !== "active" || !hasAvatarConversationStarted(store, session.id)) return reply.code(409).send(error("CHAT_NOT_READY", "请先与对方的 AI 分身聊过至少 1 条消息，再申请真人聊天。"));
+    const sessionMessages = [...store.avatarMessages.values()].filter((message) => message.sessionId === session.id);
+    const userMessageCount = sessionMessages.filter((message) => message.sender === "user").length;
+    const avatarMessageCount = sessionMessages.filter((message) => message.sender === "avatar").length;
+    if (session.status !== "active" || userMessageCount < 3 || avatarMessageCount < 2) return reply.code(409).send(error("CHAT_NOT_READY", "请先与对方的 AI 分身多聊几句（至少发送 3 条消息、AI 回复至少 2 条），再申请真人聊天。"));
     const existing = [...store.chatRequests.values()].find((item) => item.fromUserId === user.id && item.toUserId === member.ownerUserId);
     if (existing) {
       await expirePendingChatRequest(existing);

@@ -13,9 +13,10 @@ const app = buildServer();
 const port = Number(process.env.API_PORT ?? 4184);
 
 try {
-  await app.listen({ host: "127.0.0.1", port });
-  console.log(`AI marriage API running at http://127.0.0.1:${port}`);
+  await app.listen({ host: "0.0.0.0", port });
+  console.log(`AI marriage API running at http://0.0.0.0:${port}`);
 } catch (error) {
   app.log.error(error);
   process.exit(1);
 }
+

@@ -11,6 +11,7 @@ import {
   Bot,
   Camera,
   CheckCircle2,
+  CircleUserRound,
   CircleAlert,
   ClipboardCheck,
   Crown,
@@ -214,17 +215,29 @@ export function MePage() {
   const displayName = profile?.nickname ? `${profile.nickname}的账户中心` : "我的账户中心";
   const profileReviewText = profile ? profileStatusText[profile.profileStatus] : "尚未建立婚恋资料";
   const avatarText = avatarProfile ? avatarStatusText[avatarProfile.status] : "尚未生成 AI 分身";
+  const avatarPhoto = photos.find((photo) => photo.reviewStatus === "approved" && photo.isPrimary)
+    ?? photos.find((photo) => photo.reviewStatus === "approved");
+  const avatarUrl = avatarPhoto?.url ?? "";
+  const profileAge = profile?.birthYear ? new Date().getFullYear() - profile.birthYear : null;
 
   return (
     <div className="page-shell shell me-page">
       <header className="page-header me-page__header">
-        <span>我的</span>
-        <h1>{displayName}</h1>
-        <p>在这里查看真实账户状态，并管理婚恋资料、照片、AI 分身和联系权限。</p>
-        <div className="me-page__identity" aria-label="账户信息">
-          <span><ShieldCheck />{accountStatusText[account.user.status]}</span>
-          <span>登录手机：<strong>{account.user.phoneMasked}</strong></span>
+        <div className="me-profile-card" aria-label="我的账户信息">
+          <div className="me-profile-card__avatar">
+            {avatarUrl ? <img src={avatarUrl} alt={`${profile?.nickname ?? "我的"}的头像`} /> : <CircleUserRound aria-hidden="true" />}
+          </div>
+          <div className="me-profile-card__info">
+            <span>我的</span>
+            <h1>{profile?.nickname || "我的账户"}</h1>
+            <div className="me-profile-card__meta">
+              <span>{account.user.phoneMasked}</span>
+              {profile ? <span>{profile.gender} · {profileAge ?? "?"}岁 · {profile.city}</span> : null}
+              <span className={`me-profile-card__status me-profile-card__status--${account.user.status}`}><ShieldCheck aria-hidden="true" />{accountStatusText[account.user.status]}</span>
+            </div>
+          </div>
         </div>
+        <p>在这里查看真实账户状态，并管理婚恋资料、照片、AI 分身和联系权限。</p>
       </header>
 
       <section className="me-progress" aria-labelledby="profile-completion-heading">
